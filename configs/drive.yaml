@@ -1,0 +1,98 @@
+# Overrides for common.yaml. Paths are relative to the SGP-Diff repository root.
+dataset: DRIVE
+data_dir: data/DRIVE
+
+pretrain:
+  sam3_lora:
+    prompt: Retinal vessel
+    training:
+      batch_size: 4
+      learning_rate: 0.0001
+      num_epochs: 20
+      precision: bf16
+      max_grad_norm: 1.0
+      lr_scheduler: cosine_to_zero
+      random_crop_size: 0
+    protocol:
+      sampling: fixed_grid
+      selection: test_dice
+      baseline_adapter: last_lora_weights.pt
+      window: 512
+      stride: 256
+      train_images: 20
+      test_images: 20
+      prompt: Retinal vessel
+  mask_vae:
+    checkpoint: weights/drive/mask_vae/drive_mask_vae_best.pt
+    train:
+      image_size: 512
+      train_stride: 256
+      log_every: 100
+      selection: sampled_batch_soft_dice
+
+stage1:
+  dataset:
+    name: DRIVE
+    train_count: 20
+    test_count: 20
+    shape: [584, 565]
+    image_dir: img
+    label_dir: lab
+    image_extensions: [.tif]
+    grayscale: false
+    rgb_normalization: '127.5'
+    window: 512
+    stride: 256
+  teacher:
+    detection_threshold: 0.3
+    nms_iou: 0.7
+    cache_dtype: float32
+    preprocess: pil
+    train_cache_limit_bytes: null
+    prompt: Retinal vessel
+    adapter: weights/drive/sam3_lora/last_lora_weights.pt
+    adapter_sha256: 332d9a77b43c20cafede3bddf898c30f7f9af566a61836460e17c0f52dbc3100
+    prepare_before_training: true
+  model:
+    image_size: 512
+  train:
+    warmup_steps: 200
+    sampler: torch
+    flip_probability: 0.5
+    cudnn_deterministic: false
+    tf32: true
+    cpu_threads: 4
+    recovery_every: 1000
+    evaluate_every: 100
+    log_every: 100
+    vae_checkpoint: weights/drive/mask_vae/drive_mask_vae_best.pt
+  evaluate:
+    batch_size: 1
+    metric: torch
+    eval_during_training: true
+    topology: false
+    checkpoint: weights/drive/stage1/model_final.pt
+    additional_noise_scale: 1.0
+    noise_seed: 17031
+
+stage2:
+  learning_rate: 5.0e-08
+  steps: 2000
+  evaluate_every: 100
+  first_evaluation_step: null
+  pair_order: source_index
+  kl_windows: batch
+  sampler: python_shuffle
+  second_seed_offset: 7410039
+  second_seed_candidate_stride: 1009
+  kl_seed_offset: 5701003
+  kl_seed_step_stride: 1000003
+  matmul_tf32: true
+  cudnn_deterministic: false
+  cpu_threads: 4
+  checkpoint_mode: endpoint
+  baseline_from_archive: false
+  final_topology: false
+  input_checkpoint: weights/drive/stage1/model_final.pt
+  input_sha256: b2f3eab7033150e3a6b0ad566432a79cfd533fb1ce046fc5750d08557fa07fde
+  checkpoint: weights/drive/stage2/model_step2000.pt

@@ -1,0 +1,97 @@
+# Overrides for common.yaml. Paths are relative to the SGP-Diff repository root.
+dataset: FIVES
+data_dir: data/FIVES
+
+pretrain:
+  sam3_lora:
+    prompt: vessel
+    training:
+      batch_size: 4
+      learning_rate: 1.0e-05
+      num_epochs: 20
+      precision: bf16
+      max_grad_norm: 1.0
+      lr_scheduler: cosine_to_zero
+      random_crop_size: 1024
+    protocol:
+      sampling: rotating_grid
+      selection: last_epoch
+      baseline_adapter: last_lora_weights.pt
+      window: 1024
+      stride: 512
+      train_images: 600
+      test_images: 200
+      prompt: vessel
+  mask_vae:
+    checkpoint: weights/fives/mask_vae/mask_vae_best.pt
+    train:
+      image_size: 1024
+      train_stride: 512
+      log_every: 20
+      selection: fixed_train_reconstruction
+      monitor_windows: 32
+
+stage1:
+  dataset:
+    name: FIVES
+    train_count: 600
+    test_count: 200
+    shape: [2048, 2048]
+    image_dir: Original
+    label_dir: Ground truth
+    grayscale: false
+    window: 1024
+    stride: 512
+  teacher:
+    detection_threshold: 0.3
+    nms_iou: 0.7
+    cache_dtype: float16
+    preprocess: normalized_tensor
+    train_cache_limit_bytes: null
+    prompt: vessel
+    adapter: weights/fives/sam3_lora/last_lora_weights.pt
+    adapter_sha256: 16379ea6d94687c09edc33f64f8a1108886ad6aec015864e27040af5677aa03a
+    prepare_before_training: true
+  model:
+    image_size: 1024
+  train:
+    warmup_steps: 200
+    sampler: python
+    flip_probability: 0.0
+    cudnn_deterministic: false
+    tf32: null
+    cpu_threads: 4
+    recovery_every: 1000
+    evaluate_every: 1000
+    log_every: 20
+    vae_checkpoint: weights/fives/mask_vae/mask_vae_best.pt
+    sample_fixed_noise: true
+  evaluate:
+    batch_size: 1
+    metric: numpy
+    eval_during_training: false
+    topology: true
+    checkpoint: weights/fives/stage1/model_final.pt
+    resize_same_shape: true
+
+stage2:
+  learning_rate: 4.0e-07
+  steps: 2000
+  evaluate_every: 200
+  first_evaluation_step: 100
+  pair_order: source_index
+  kl_windows: batch
+  sampler: python_shuffle
+  second_seed_offset: 7410039
+  second_seed_candidate_stride: 1009
+  kl_seed_offset: 5701003
+  kl_seed_step_stride: 1000003
+  matmul_tf32: true
+  cudnn_deterministic: false
+  cpu_threads: 4
+  checkpoint_mode: endpoint
+  baseline_from_archive: true
+  final_topology: true
+  input_checkpoint: weights/fives/stage1/model_final.pt
+  input_sha256: b6323291034c996981bf28b1238dfa9f6aff28ab90c9b535395ddf8f1b6ddb24
+  checkpoint: weights/fives/stage2/model_step2000.pt

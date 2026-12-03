@@ -1,0 +1,93 @@
+# Overrides for common.yaml. Paths are relative to the SGP-Diff repository root.
+dataset: R
+data_dir: data/MitoEM-Rat
+
+pretrain:
+  sam3_lora:
+    prompt: mitochondria
+    training:
+      batch_size: 1
+      learning_rate: 1.0e-05
+      num_epochs: 100
+      precision: fp32
+      max_grad_norm: null
+      lr_scheduler: constant
+      random_crop_size: 1024
+    protocol:
+      sampling: native_coco
+      selection: validation_loss
+      window: 1024
+      stride: 512
+      train_images: 400
+      test_images: 100
+      prompt: mitochondria
+  mask_vae:
+    checkpoint: weights/r/mask_vae/model_best.pt
+    train:
+      image_size: 512
+      train_stride: 512
+      log_every: 100
+      selection: sampled_batch_soft_dice
+
+stage1:
+  dataset:
+    train_count: 400
+    test_count: 100
+    shape: [4096, 4096]
+    image_dir: img
+    label_dir: lab
+    grayscale: true
+    window: 1024
+    stride: 512
+    name: R
+  teacher:
+    detection_threshold: 0.5
+    nms_iou: 0.5
+    cache_dtype: float32
+    preprocess: pil
+    train_cache_limit_bytes: 268435456
+    prompt: mitochondria
+    adapter: weights/r/sam3_lora/R_best_lora_weights.pt
+    adapter_sha256: 1ec2580e0e8c1ea8804266a2dbfb55584bf08cd8793997dc77de792fc27e6fd5
+  model:
+    image_size: 1024
+  train:
+    warmup_steps: 1000
+    sampler: torch
+    flip_probability: 0.0
+    cudnn_deterministic: true
+    tf32: null
+    cpu_threads: 2
+    recovery_every: 100
+    evaluate_every: 1000
+    log_every: 100
+    vae_checkpoint: weights/r/mask_vae/model_best.pt
+  evaluate:
+    batch_size: 4
+    metric: numpy
+    eval_during_training: true
+    topology: true
+    checkpoint: weights/r/stage1/model_final.pt
+    topology_mode: skeleton
+
+stage2:
+  learning_rate: 5.0e-08
+  steps: 200
+  evaluate_every: 100
+  first_evaluation_step: null
+  pair_order: pair_rank
+  kl_windows: accepted
+  sampler: torch_permutation
+  second_seed_offset: 701003
+  second_seed_candidate_stride: 10009
+  kl_seed_offset: 4000003
+  kl_seed_step_stride: 10009
+  matmul_tf32: false
+  cudnn_deterministic: true
+  cpu_threads: 2
+  checkpoint_mode: periodic_resume
+  baseline_from_archive: false
+  final_topology: false
+  input_checkpoint: weights/r/stage1/model_final.pt
+  input_sha256: 74c3d6ff9cc8c734435dd7e36b21c8853c62cb63246ee54a2657c449996d41ea
+  checkpoint: weights/r/stage2/step_00200.pt

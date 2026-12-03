@@ -1,0 +1,116 @@
+# Defaults shared by DRIVE, FIVES, H and R.
+pretrain:
+  sam3_lora:
+    model:
+      checkpoint_path: weights/shared/sam3/base_sam3.pt
+      initialization: original_SAM3_checkpoint_plus_fresh_LoRA
+    lora: &sam3_lora
+      rank: 16
+      alpha: 32
+      dropout: 0.1
+      target_modules: [q_proj, k_proj, v_proj, out_proj, qkv, proj, fc1, fc2, c_fc, c_proj, linear1, linear2]
+      apply_to_vision_encoder: true
+      apply_to_text_encoder: true
+      apply_to_geometry_encoder: true
+      apply_to_detr_encoder: true
+      apply_to_detr_decoder: true
+      apply_to_mask_decoder: true
+    training:
+      num_workers: 2
+      crop_attempts: 12
+      geometric_augmentation: false
+      weight_decay: 0.0001
+      seed: 1
+      warmup_steps: 0
+  mask_vae:
+    train:
+      vae_base_channels: 32
+      latent_channels: 8
+      batch_size: 4
+      random_crops: false
+      augment: false
+      resize_to_image_size: false
+      sliding_windows: true
+      num_workers: 2
+      learning_rate: 0.0001
+      weight_decay: 1.0e-05
+      kl_weight: 1.0e-06
+      max_steps: 10000
+      warmup_steps: 500
+      save_every: 500
+      precision: bf16
+      seed: 1
+      device: cuda
+
+stage1:
+  teacher:
+    lora: *sam3_lora
+    base: weights/shared/sam3/base_sam3.pt
+    base_sha256: 9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e
+    resolution: 1008
+    preserve_rng: true
+    tf32: true
+  model:
+    image_channels: 3
+    patch_size: 4
+    vae_base_channels: 32
+    latent_channels: 8
+    image_feature_channels: 32
+    num_classes: 2
+    hidden_size: 768
+    depth: 12
+    num_heads: 12
+    mlp_ratio: 4.0
+    teacher_channels: 256
+    injection_layer: 5
+    teacher_pool_mode: bilinear_postprojection
+    teacher_gate_mode: none
+    gradient_checkpointing: true
+  train:
+    seed: 1
+    steps: 20000
+    batch_size: 4
+    learning_rate: 2.0e-05
+    weight_decay: 0.0001
+    precision: bf16
+    t_add: 250
+    t_diff: 100
+    noise_scale: 1.0
+    dice_weight: 1.0
+    ce_weight: 0.05
+    epsilon_weight: 0.05
+    clip: 1.0
+    save_every: 1000
+  evaluate:
+    threshold: 0.5
+    noise_scale: 0.0
+
+stage2:
+  seed: 1
+  batch_size: 2
+  cosine_steps: 2000
+  first_noise_scale: 1.0
+  second_noise_scale: 1.0
+  t_add: 250
+  t_diff: 100
+  pool_size: 24
+  group_size: 6
+  max_group_attempts: 12
+  min_reward_span: 0.0015
+  std_floor: 0.0005
+  omega: 50.0
+  kl_weight: 0.01
+  weight_decay: 0.0001
+  threshold: 0.5
+  reward:
+    whole_dice: 0.5
+    regional_dice: 0.2
+    regional_boundary_f1: 0.3
+    uncertainty_quantile: 0.9
+    uncertainty_min_pixels: 256
+    boundary_dilation: 2
+    boundary_tolerance: 1
+    include_prediction_boundary: true
+    include_target_boundary: true
+  precision: bf16
+  second_seed_step_stride: 1000003
